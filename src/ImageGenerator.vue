@@ -208,72 +208,79 @@
   </div>
 </template>
 
-<script setup>
-import { ref, onMounted, watch } from 'vue';
+<script setup lang="ts">
+import { ref, onMounted, watch, shallowRef } from 'vue';
 import * as PIXI from 'pixi.js';
+import { Color, Assets, Sprite, ContainerChild, Container, Application } from 'pixi.js';
+
 
 // 响应式数据
-const width = ref(800);
-const height = ref(600);
-const bgType = ref('color');
-const bgColor = ref('#3498db');
-const bgImage = ref('');
-const textContent = ref('示例文本');
-const textColor = ref('#ffffff');
-const fontSize = ref(32);
-const fontWeight = ref('normal');
-const hashColor = ref('#ffffff');
-const hashSize = ref(80);
-const hashX = ref(50);
-const hashY = ref(300);
+const width = ref<number>(800);
+const height = ref<number>(600);
+const bgType = ref<'color' | 'image'>('color');
+const bgColor = ref<string>('#3498db');
+const bgImage = ref<string>('');
+const textContent = ref<string>('示例文本');
+const textColor = ref<string>('#ffffff');
+const fontSize = ref<number>(32);
+const fontWeight = ref<'normal' | 'bold'>('normal');
+const hashColor = ref<string>('#ffffff');
+const hashSize = ref<number>(80);
+const hashX = ref<number>(150);
+const hashY = ref<number>(300);
 
-const pixiContainer = ref(null);
-const app = ref(null);
-const bgSprite = ref(null);
+const pixiContainer = ref<HTMLDivElement | null>(null);
+const app = shallowRef<Application | null>(null);
+const bgSprite = ref<Sprite | null>(null);
 
 // 初始化 PixiJS 应用
-const initPixiApp = () => {
+const initPixiApp = (): void => {
   if (app.value) {
     app.value.destroy(true);
   }
-  
-  app.value = new PIXI.Application({
+
+  app.value = new Application()
+  app.value.init({
     width: width.value,
     height: height.value,
-    backgroundColor: PIXI.utils.string2hex(bgColor.value),
+    backgroundColor: new Color(bgColor.value).toNumber(),
     antialias: true,
     resolution: window.devicePixelRatio || 1,
     autoDensity: true
-  });
-  
-  pixiContainer.value.innerHTML = '';
-  pixiContainer.value.appendChild(app.value.view);
-  
-  // 初始化背景精灵
-  bgSprite.value = new PIXI.Sprite();
-  app.value.stage.addChildAt(bgSprite.value, 0);
-  
-  updateDisplay();
+  }).then(() => {
+    if (pixiContainer.value && app.value) {
+      pixiContainer.value.innerHTML = '';
+      pixiContainer.value.appendChild(app.value.canvas as HTMLCanvasElement);
+    }
+    
+    // 初始化背景
+    bgSprite.value = new PIXI.Sprite();
+    if (app.value) {
+      app.value.stage.addChildAt(bgSprite.value as unknown as ContainerChild, 0);
+    }
+    updateDisplay();
+  })
 };
 
 // 更新显示内容
-const updateDisplay = async () => {
-  if (!app.value) return;
+const updateDisplay = async (): Promise<void> => {
+  if (!app.value || !bgSprite.value) return;
   
   // 更新背景
   if (bgType.value === 'color') {
-    app.value.renderer.backgroundColor = PIXI.utils.string2hex(bgColor.value);
+    app.value.renderer.background.color.value = new Color(bgColor.value).toNumber();
     bgSprite.value.texture = PIXI.Texture.EMPTY;
   } else if (bgType.value === 'image' && bgImage.value) {
     try {
-      const texture = await PIXI.Texture.fromURL(bgImage.value);
+      const texture = await Assets.load(bgImage.value);
       bgSprite.value.texture = texture;
       bgSprite.value.width = width.value;
       bgSprite.value.height = height.value;
     } catch (error) {
       console.error('背景图片加载失败:', error);
       bgSprite.value.texture = PIXI.Texture.EMPTY;
-      app.value.renderer.backgroundColor = PIXI.utils.string2hex('#cccccc');
+      
+      app.value.renderer.background.color.value = new Color('#cccccc').toNumber();
     }
   }
   
@@ -311,51 +318,48 @@ const updateDisplay = async () => {
 };
 
 // 重置Hash标记位置
-const resetHashPosition = () => {
+const resetHashPosition = (): void => {
   hashX.value = 50;
   hashY.value = height.value / 2;
 };
 
 // 下载图片
-const downloadImage = async (format) => {
+const downloadImage = async (format: 'png' | 'jpeg' | 'webp'): Promise<void> => {
   if (!app.value) return;
   
   try {
-    // 创建离屏Canvas用于高质量导出
     const offscreenCanvas = document.createElement('canvas');
     const offscreenCtx = offscreenCanvas.getContext('2d');
+    if (!offscreenCtx) throw new Error('无法获取 2D 上下文');
     
-    // 设置2倍分辨率
     const scale = 2;
+    offscreenCtx.fillStyle = bgColor.value;
     offscreenCanvas.width = width.value * scale;
     offscreenCanvas.height = height.value * scale;
     
-    // 临时调整PixiJS渲染器大小
     const originalWidth = app.value.renderer.width;
     const originalHeight = app.value.renderer.height;
     app.value.renderer.resize(width.value * scale, height.value * scale);
     
-    // 渲染到离屏Canvas
-    const extract = app.value.renderer.plugins.extract;
-    const canvas = extract.canvas(app.value.stage);
-    offscreenCtx.drawImage(canvas, 0, 0);
+    const extract = app.value.renderer.extract;
+    const canvas = extract.canvas(app.value.stage as Container);
+
+    offscreenCtx.drawImage(canvas as unknown as HTMLCanvasElement, 0, 0);
     
-    // 恢复原始大小
     app.value.renderer.resize(originalWidth, originalHeight);
     
-    // 转换为Blob
-    const blob = await new Promise(resolve => {
+    const blob = await new Promise<Blob | null>(resolve => {
       offscreenCanvas.toBlob(resolve, `image/${format}`, format === 'png' ? 1 : 0.92);
     });
     
-    // 下载
+    if (!blob) throw new Error('生成图片失败');
+    
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `design-${width.value}x${height.value}-${Date.now()}.${format}`;
     link.click();
     
-    // 清理
     setTimeout(() => {
       URL.revokeObjectURL(url);
     }, 100);
@@ -373,7 +377,6 @@ watch([
   hashColor, hashSize, hashX, hashY
 ], () => {
   if (app.value) {
-    // 如果尺寸变化，需要重新初始化Pixi应用
     if (width.value !== app.value.renderer.width || height.value !== app.value.renderer.height) {
       initPixiApp();
     } else {
@@ -385,6 +388,7 @@ watch([
 // 初始化
 onMounted(initPixiApp);
 </script>
+
 
 <style>
 .generator-container {
