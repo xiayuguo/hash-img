@@ -319,7 +319,7 @@ const updateDisplay = async (): Promise<void> => {
 
 // 重置Hash标记位置
 const resetHashPosition = (): void => {
-  hashX.value = 50;
+  hashX.value = 150;
   hashY.value = height.value / 2;
 };
 
@@ -333,9 +333,11 @@ const downloadImage = async (format: 'png' | 'jpeg' | 'webp'): Promise<void> => 
     if (!offscreenCtx) throw new Error('无法获取 2D 上下文');
     
     const scale = 2;
-    offscreenCtx.fillStyle = bgColor.value;
+
     offscreenCanvas.width = width.value * scale;
     offscreenCanvas.height = height.value * scale;
+    offscreenCtx.fillStyle = bgColor.value;
+    offscreenCtx.fillRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
     
     const originalWidth = app.value.renderer.width;
     const originalHeight = app.value.renderer.height;
