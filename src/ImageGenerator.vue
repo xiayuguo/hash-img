@@ -2,7 +2,8 @@
   <div class="generator-container">
     <!-- 预览区域 -->
     <div class="preview-section">
-      <div ref="pixiContainer" class="pixi-renderer"></div>
+      <div ref="pixiContainer" v-show="!loading" class="pixi-renderer"></div>
+      <Loading v-show="loading" />
     </div>
 
     <!-- 控制区域 -->
@@ -211,8 +212,8 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, shallowRef } from 'vue';
 import * as PIXI from 'pixi.js';
-import { Color, Assets, Sprite, ContainerChild, Container, Application } from 'pixi.js';
-
+import { Color, Assets, Sprite, ContainerChild, Container, Application, Text } from 'pixi.js';
+import Loading from './Loading.vue';
 
 // 响应式数据
 const width = ref<number>(800);
@@ -228,6 +229,7 @@ const hashColor = ref<string>('#ffffff');
 const hashSize = ref<number>(80);
 const hashX = ref<number>(150);
 const hashY = ref<number>(300);
+const loading = ref(true);
 
 const pixiContainer = ref<HTMLDivElement | null>(null);
 const app = shallowRef<Application | null>(null);
@@ -265,6 +267,8 @@ const initPixiApp = (): void => {
 // 更新显示内容
 const updateDisplay = async (): Promise<void> => {
   if (!app.value || !bgSprite.value) return;
+
+  loading.value = true;
   
   // 更新背景
   if (bgType.value === 'color') {
@@ -289,32 +293,43 @@ const updateDisplay = async (): Promise<void> => {
     app.value.stage.removeChildAt(1);
   }
   
-  // 添加Hash标记
-  const hashText = new PIXI.Text('#', {
-    fontSize: hashSize.value,
-    fill: hashColor.value,
-    fontWeight: 'bold',
-    align: 'center'
+  // 添加 Hash 标记
+  const hashText = new Text({
+    text: "#",
+    style: {
+      fontSize: hashSize.value,
+      fill: hashColor.value,
+      fontWeight: "bold",
+      align: "center",
+    },
   });
   hashText.x = hashX.value;
   hashText.y = hashY.value;
+  // v8 推荐用 anchor 属性
   hashText.anchor.set(0.5);
   app.value.stage.addChild(hashText);
-  
+
   // 添加主文本
-  const mainText = new PIXI.Text(textContent.value, {
-    fontSize: fontSize.value,
-    fill: textColor.value,
-    fontWeight: fontWeight.value,
-    align: 'center',
-    wordWrap: true,
-    wordWrapWidth: width.value - 100,
-    breakWords: true
+  const mainText = new Text({
+    text: textContent.value,
+    style: {
+      fontSize: fontSize.value,
+      fill: textColor.value,
+      fontWeight: fontWeight.value,
+      align: "center",
+      wordWrap: true,
+      wordWrapWidth: width.value - 100,
+      breakWords: true,
+    },
   });
   mainText.x = width.value / 2;
   mainText.y = height.value / 2;
   mainText.anchor.set(0.5);
   app.value.stage.addChild(mainText);
+  setTimeout(() => {
+    loading.value = false;
+  }, 2000);
+  loading.value = false;
 };
 
 // 重置Hash标记位置
@@ -392,12 +407,13 @@ onMounted(initPixiApp);
 </script>
 
 
-<style>
+<style scoped>
 .generator-container {
   display: grid;
   grid-template-columns: 1fr;
   grid-template-rows: 1fr 1fr;
   height: 100vh;
+  width: 100vw;
 }
 
 .preview-section {
